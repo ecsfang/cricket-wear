@@ -55,6 +55,8 @@ Alternatively open the folder in Android Studio and press Run.
 
 ## Install on the watch
 
+A signed APK for each version can be downloaded from the repository's *Releases* page. To build it yourself, see above.
+
 The watch is reached with `adb` over Wi-Fi (Wear OS has no USB debugging, and Bluetooth debugging is not
 supported on Wear OS 3+).
 
@@ -122,6 +124,37 @@ Keys:
 
 The display has 9 cells (sign cell, 7 digits, dot); "." and ":" take a cell of their own, as on the original.
 
+## Releasing (maintainers)
+
+Releases are built and published by GitHub Actions (`.github/workflows/release.yml`) when a tag is pushed.
+
+One-time setup: create a signing key and store it as repository secrets
+(Settings > Secrets and variables > Actions).
+
+```bash
+keytool -genkeypair -v -keystore cricket-release.jks -alias cricket \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 cricket-release.jks      # paste the output into the KEYSTORE_BASE64 secret
+```
+
+Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (here `cricket`), `KEY_PASSWORD`.
+Keep the keystore file safe and never commit it: if it is lost, installed copies cannot be updated.
+
+To release a version:
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and commit.
+2. `git tag v0.9 && git push origin main v0.9` (the tag must match `versionName`, or the build fails).
+3. The signed APK appears under *Releases* as `cricket-wear-v0.9.apk`.
+
+A local signed build uses the same environment variables:
+
+```bash
+export KEYSTORE_FILE=~/cricket-release.jks KEYSTORE_PASSWORD=... KEY_ALIAS=cricket KEY_PASSWORD=...
+./gradlew assembleRelease           # app/build/outputs/apk/release/app-release.apk
+```
+
+Every push to `main` also builds a debug APK (`.github/workflows/build.yml`) as a build check.
+
 ## Project layout
 
 ```
@@ -152,7 +185,6 @@ tests/engine/run.sh        # prints ALL PASSED on success
 
 - The rendering is a vector approximation measured from photos, not a pixel copy.
 - The alarm uses no notification; it only beeps and vibrates for about 8 seconds when the app is closed.
-- Only a debug build is described here; there is no release signing configuration.
 - Untested on watches other than the silver Samsung Galaxy Watch.
 
 ## License

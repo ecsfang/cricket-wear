@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]            # build and publish when a tag such as v0.9 is pushed
+
+permissions:
+  contents: write           # needed to create the GitHub release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches versionName
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          name="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)"
+          if [ "$tag" != "$name" ]; then
+            echo "Tag v$tag does not match versionName $name in app/build.gradle.kts" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
+
+      - name: Name the APK after the tag
+        run: cp app/build/outputs/apk/release/app-release.apk "cricket-wear-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: cricket-wear-${{ github.ref_name }}.apk
+          generate_release_notes: true
