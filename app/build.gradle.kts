@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.hp01"
         minSdk = 30
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 10
+        versionName = "0.9"
     }
 
     signingConfigs {
@@ -50,6 +50,11 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    lint {
+        // The release lint check downloads from Maven Central, which rate-limits CI runners (HTTP 429).
+        checkReleaseBuilds = false
     }
 }
 

@@ -50,7 +50,10 @@ class SettingsStore(context: Context) {
     fun load() = PersistedSettings(
         offsetMs = prefs.getLong("offsetMs", 0L),
         twentyFour = prefs.getBoolean("twentyFour", false),
-        dayFirst = prefs.getBoolean("dayFirst", false),
+        // Older versions saved a boolean "dayFirst"; map it to the new date order when no order is saved yet.
+        dateOrder = DateOrder.entries.getOrElse(
+            prefs.getInt("dateOrder", if (prefs.getBoolean("dayFirst", false)) DateOrder.DMY.ordinal else 0)
+        ) { DateOrder.MDY },
         alarmSeconds = prefs.getInt("alarmSeconds", 0),
         alarmArmed = prefs.getBoolean("alarmArmed", false),
         swBase = java.lang.Double.longBitsToDouble(prefs.getLong("swBase", 0L)),
@@ -65,7 +68,7 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putLong("offsetMs", s.offsetMs)
             .putBoolean("twentyFour", s.twentyFour)
-            .putBoolean("dayFirst", s.dayFirst)
+            .putInt("dateOrder", s.dateOrder.ordinal)
             .putInt("alarmSeconds", s.alarmSeconds)
             .putBoolean("alarmArmed", s.alarmArmed)
             .putLong("swBase", java.lang.Double.doubleToRawLongBits(s.swBase))

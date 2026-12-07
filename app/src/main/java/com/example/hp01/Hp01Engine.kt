@@ -41,7 +41,18 @@ interface WatchClock {
 }
 
 /** Display options that the user can toggle. The watch wakes up in 12 h, month-day-year mode. */
-class DisplayFormat(var twentyFour: Boolean = false, var dayFirst: Boolean = false)
+/**
+ * Order of the date fields. MDY and DMY are the two formats of the original HP-01;
+ * YMD (ISO-like) is an addition of this emulator.
+ */
+enum class DateOrder {
+    MDY, DMY, YMD;
+
+    /** Next format in the cycle that shifted "." steps through. */
+    fun next(): DateOrder = entries[(ordinal + 1) % entries.size]
+}
+
+class DisplayFormat(var twentyFour: Boolean = false, var dateOrder: DateOrder = DateOrder.MDY)
 
 private val EPOCH: LocalDate = LocalDate.of(1900, 1, 1)
 private val LAST_DATE: LocalDate = LocalDate.of(2099, 12, 31)
@@ -85,14 +96,15 @@ private class TimeEntry(val pre: String) {
         else -> p < 60 && b < 60
     }
 
+    /** As the original shows it while keying: hours and minutes padded to two digits, fraction digits as typed. */
     fun text(): String = when (stage) {
-        1 -> if (pre.length >= 3) "%d:%02d".format(p, b) else "%d:%02d:00".format(p, b)
-        2 -> "%d:%02d:%02d".format(p, b, c)
-        else -> "%02d:%02d.%s".format(p, b, frac.toString().padEnd(2, '0'))
+        1 -> "%02d:%02d".format(p, b)
+        2 -> "%02d:%02d:%02d".format(p, b, c)
+        else -> "%02d:%02d.%s".format(p, b, frac.toString())
     }
 }
 
-/** Date entry with slashes: "1/1/76". The first field is the month (or the day in D-M-Y mode). */
+/** Date entry with slashes: "1/1/76". The first field is the month (the day in D-M-Y mode, the year in Y-M-D mode). */
 private class DateEntry(val first: String) {
     var stage = 1
     var b = 0
@@ -154,9 +166,30 @@ class CalcEngine(
     /** Value to show instead of a register, set by the percent key. Cleared by every other key. */
     private var shown: Double? = null
 
+    /** Raw text to show instead of a register (error displays of the original microcode). */
+    private var shownRaw: String? = null
+
+    /** After C in the second operand the display reads 0 although the pending operation is kept. */
+    private var clearedDisplay = false
+    private var prevClearedDisplay = false
+
+    /** After a division by zero the next operator key is ignored (the pending division stays). */
+    private var holdOp = false
+
     private fun begin() {
         shown = null
+        shownRaw = null
         blink = false
+        prevClearedDisplay = clearedDisplay
+        clearedDisplay = false
+    }
+
+    /** A time entry with minutes or seconds of 60 or more is refused: the display flashes and the entry stays. */
+    private fun entryRejected(): Boolean {
+        val te = timeEntry ?: return false
+        if (te.valid() || (phase != Phase.ENTER_X && phase != Phase.ENTER_Y)) return false
+        blink = true
+        return true
     }
 
     private fun hasEntry() = entry.isNotEmpty() || timeEntry != null || dateEntry != null
@@ -171,6 +204,7 @@ class CalcEngine(
     fun digit(c: Char) {
         require(c in '0'..'9')
         begin()
+        holdOp = false
         startEntryIfNeeded()
         timeEntry?.let { it.digit(c - '0'); return }
         dateEntry?.let { it.digit(c - '0'); return }
@@ -181,6 +215,7 @@ class CalcEngine(
 
     fun point() {
         begin()
+        holdOp = false
         startEntryIfNeeded()
         timeEntry?.let {
             // A decimal point after "MM:SS" switches to MM:SS.CC.
@@ -224,6 +259,11 @@ class CalcEngine(
 
     fun op(o: Op) {
         begin()
+        if (holdOp) {
+            holdOp = false
+            return
+        }
+        if (entryRejected()) return
         when (phase) {
             Phase.ENTER_X -> {
                 commitEntry()
@@ -231,7 +271,10 @@ class CalcEngine(
                 y = x
                 phase = Phase.OP_PENDING
             }
-            Phase.OP_PENDING -> f = o // A wrong operator is simply overwritten.
+            Phase.OP_PENDING -> {
+                f = o // A wrong operator is simply overwritten.
+                clearedDisplay = prevClearedDisplay
+            }
             Phase.ENTER_Y -> {
                 // Chain calculation: evaluate what we have so far, then continue with the new operator.
                 commitEntry()
@@ -251,6 +294,8 @@ class CalcEngine(
     /** The "=" key. */
     fun evaluate() {
         begin()
+        holdOp = false
+        if (entryRejected()) return
         when (phase) {
             Phase.ENTER_X -> {
                 commitEntry()
@@ -277,16 +322,13 @@ class CalcEngine(
             }
             Phase.OP_PENDING -> clearAll()
             Phase.ENTER_Y -> {
-                // Back to the state right after the operator was pressed.
+                // The second operand is cleared and the display reads 0; the pending operation is kept.
                 clearEntry()
                 y = x
                 phase = Phase.OP_PENDING
+                clearedDisplay = true
             }
-            Phase.RESULT -> {
-                x = Value(VType.DEC)
-                clearEntry()
-                phase = Phase.ENTER_X
-            }
+            Phase.RESULT -> clearAll() // The constant of an earlier "=" goes as well.
         }
     }
 
@@ -319,7 +361,8 @@ class CalcEngine(
                 commitEntry()
                 swap()
             }
-            else -> Unit
+            // X and Y are both loaded (after a result or a register recall): "=" then computes Y F X.
+            else -> swap()
         }
     }
 
@@ -399,12 +442,22 @@ class CalcEngine(
 
     /** Shifted colon: date -> day of the week (1 = Monday ... 7 = Sunday). */
     fun dayOfWeek() = modifyDisplayed {
-        if (it.type == VType.DATE) Value(VType.DEC, (it.v.toLong() % 7 + 1).toDouble()) else null
+        if (it.type == VType.DATE) {
+            Value(VType.DEC, (it.v.toLong() % 7 + 1).toDouble())
+        } else {
+            blink = true
+            null
+        }
     }
 
     /** Shifted slash: date -> day of the year (1..366). */
     fun dayOfYear() = modifyDisplayed {
-        if (it.type == VType.DATE) Value(VType.DEC, dateOfDay(it.v.toLong()).dayOfYear.toDouble()) else null
+        if (it.type == VType.DATE) {
+            Value(VType.DEC, dateOfDay(it.v.toLong()).dayOfYear.toDouble())
+        } else {
+            blink = true
+            null
+        }
     }
 
     /** Shifted divide: hours:minutes:seconds -> decimal hours. */
@@ -421,7 +474,9 @@ class CalcEngine(
         if (it.type != VType.DEC) {
             null
         } else {
-            val s = (it.v * 3600.0 * 100.0).roundToLong() / 100.0
+            var s = (it.v * 3600.0 * 100.0).roundToLong() / 100.0
+            // At 100 hours or more the format is HHHHH:MM; the original rounds up from 40 seconds (195.6583 h -> 195:39).
+            if (abs(s) >= 100.0 * 3600.0) s = kotlin.math.sign(s) * floor(abs(s) / 60.0 + 1.0 / 3.0) * 60.0
             if (abs(s) > MAX_INTERVAL_SECONDS) {
                 blink = true
                 Value(VType.INT, if (s < 0) -MAX_INTERVAL_SECONDS else MAX_INTERVAL_SECONDS)
@@ -433,7 +488,11 @@ class CalcEngine(
 
     /** "a" (shifted p) and "p": a time interval becomes a time of day. */
     fun amPm(pm: Boolean) = modifyDisplayed {
-        if (it.type != VType.INT) {
+        if (it.type != VType.INT && it.type != VType.TOD) {
+            null
+        } else if (it.type == VType.INT && (it.v < 3600.0 || it.v >= 13 * 3600.0)) {
+            // Only 1:00 to 12:59:59 can be given an AM/PM meaning.
+            blink = true
             null
         } else {
             val s = wrapDay(it.v)
@@ -453,38 +512,36 @@ class CalcEngine(
      */
     fun percent() {
         begin()
-        val o = f ?: return
-        when (phase) {
-            Phase.ENTER_Y -> commitEntry()
-            Phase.OP_PENDING -> Unit
-            else -> return
+        val o = f
+        if (o == null || phase == Phase.ENTER_X || phase == Phase.RESULT) {
+            // No second operand: the displayed number is divided by 100.
+            if (phase == Phase.ENTER_X) commitEntry()
+            if (phase == Phase.OP_PENDING) return
+            if (x.type != VType.DEC) {
+                blink = true
+                return
+            }
+            x = Value(VType.DEC, round7(x.v / 100.0))
+            return
         }
-        if (x.type != VType.DEC || y.type != VType.DEC) {
+        if (phase == Phase.ENTER_Y) commitEntry()
+        if (y.type != VType.DEC) {
             blink = true
             return
         }
-        val yv = when (o) {
-            Op.ADD, Op.SUB -> x.v * y.v / 100.0
-            Op.MUL, Op.DIV -> y.v / 100.0
-        }
+        // + and -: the amount of the percentage of x; x and ÷ (or a time in x): the percentage as a fraction.
+        val yv = round7(if ((o == Op.ADD || o == Op.SUB) && x.type == VType.DEC) x.v * y.v / 100.0 else y.v / 100.0)
         y = Value(VType.DEC, yv)
         phase = Phase.ENTER_Y
-        val interim = when (o) {
-            Op.ADD, Op.SUB -> yv
-            Op.MUL, Op.DIV -> compute(x.v, o, yv)
-        }
-        if (interim.isFinite() && abs(interim) < OVERFLOW_LIMIT) {
-            shown = interim
-        } else {
-            blink = true
-            shown = if (interim < 0) -MAX_NUMBER else MAX_NUMBER
-        }
+        shown = yv
     }
 
     // ---- Display ------------------------------------------------------------------
 
     fun displayText(): String {
+        shownRaw?.let { return it }
         shown?.let { return formatNumber(it) }
+        if (clearedDisplay && phase == Phase.OP_PENDING) return "0."
         return when (phase) {
             Phase.ENTER_X -> if (hasEntry()) entryText() else formatValue(resolve(x), fmt)
             Phase.ENTER_Y -> if (hasEntry()) entryText() else formatValue(resolve(y), fmt)
@@ -558,10 +615,18 @@ class CalcEngine(
     /** Builds a date from a terminated date entry, or null (and a blink) if it is invalid. */
     private fun dateFromEntry(de: DateEntry): Value? {
         val first = de.first.toIntOrNull() ?: 0
-        val month = if (fmt.dayFirst) de.b else first
-        val day = if (fmt.dayFirst) first else de.b
-        val year = 1900 + (if (de.stage == 2) de.c else 0) + dateCenturyAdd
-        if (month !in 1..12 || day !in 1..31 || year > 2099) {
+        val third = if (de.stage == 2) de.c else 0
+        val month: Int
+        val day: Int
+        val yy: Int
+        when (fmt.dateOrder) {
+            DateOrder.MDY -> { month = first; day = de.b; yy = third }
+            DateOrder.DMY -> { month = de.b; day = first; yy = third }
+            // Y-M-D: with only two fields typed (year and month) the day is the 1st.
+            DateOrder.YMD -> { month = de.b; day = if (de.stage == 2) de.c else 1; yy = first }
+        }
+        val year = 1900 + yy + dateCenturyAdd
+        if (month !in 1..12 || day !in 1..31 || yy !in 0..99 || year > 2099) {
             blink = true
             return null
         }
@@ -608,10 +673,12 @@ class CalcEngine(
         if (o == Op.DIV && b.type != VType.TOD && b.type != VType.DATE && b.v == 0.0 &&
             (a.type == VType.DEC || a.type == VType.INT)
         ) {
-            // Division by zero shows the largest number, flashing (the operation is not performed).
+            // Division by zero: the display shows zero, flashing. The dividend and the division stay.
             blink = true
-            x = if (a.type == VType.DEC) Value(VType.DEC, if (a.v < 0) -MAX_NUMBER else MAX_NUMBER) else a
-            return true
+            if (b.type == VType.INT) shownRaw = "00:00.00" else shown = 0.0
+            holdOp = true
+            phase = Phase.OP_PENDING
+            return false
         }
         var r = arith(a, o, b)
         if (r == null) {
@@ -625,6 +692,7 @@ class CalcEngine(
                     r = Value(VType.DEC, if (r.v < 0) -MAX_NUMBER else MAX_NUMBER)
                 }
                 abs(r.v) < UNDERFLOW_LIMIT -> r = Value(VType.DEC, 0.0)
+                else -> r = Value(VType.DEC, round7(r.v)) // Every result is kept to 7 digits.
             }
             VType.INT -> {
                 val s = (r.v * 100.0).roundToLong() / 100.0
@@ -647,7 +715,12 @@ class CalcEngine(
         return true
     }
 
-    /** The operand/operator matrix. Decimal numbers act as hours in time and as days in date arithmetic. */
+    /**
+ * The operand/operator matrix of the handbook (Appendix B, "Arithmetic operation results").
+ * Decimal numbers act as hours in time and as days in date arithmetic. Multiplying or dividing with
+ * a time interval treats the interval as decimal hours and gives a plain decimal number
+ * (stopwatch x hourly rate = cost).
+ */
     private fun arith(a: Value, o: Op, b: Value): Value? {
         val ta = a.type
         val tb = b.type
@@ -674,6 +747,8 @@ class CalcEngine(
                 ta == VType.INT && tb == VType.INT -> itv(a.v - b.v)
                 ta == VType.INT && tb == VType.DEC -> itv(a.v - b.v * 3600.0)
                 ta == VType.DEC && tb == VType.INT -> itv(a.v * 3600.0 - b.v)
+                ta == VType.DEC && tb == VType.TOD -> itv(a.v * 3600.0 - b.v)
+                ta == VType.INT && tb == VType.TOD -> itv(a.v - b.v)
                 ta == VType.TOD && tb == VType.INT -> tod(a.v - b.v)
                 ta == VType.TOD && tb == VType.DEC -> tod(a.v - b.v * 3600.0)
                 ta == VType.TOD && tb == VType.TOD -> itv(a.v - b.v)
@@ -683,14 +758,16 @@ class CalcEngine(
             }
             Op.MUL -> when {
                 ta == VType.DEC && tb == VType.DEC -> dec(a.v * b.v)
-                ta == VType.INT && tb == VType.DEC -> itv(a.v * b.v)
-                ta == VType.DEC && tb == VType.INT -> itv(a.v * b.v)
+                ta == VType.INT && tb == VType.DEC -> dec(hours7(a.v) * b.v)
+                ta == VType.DEC && tb == VType.INT -> dec(a.v * hours7(b.v))
+                ta == VType.INT && tb == VType.INT -> dec(hours7(a.v) * hours7(b.v))
                 else -> null
             }
             Op.DIV -> when {
                 ta == VType.DEC && tb == VType.DEC -> dec(a.v / b.v)
-                ta == VType.INT && tb == VType.DEC -> itv(a.v / b.v)
-                ta == VType.INT && tb == VType.INT -> dec(a.v / b.v)
+                ta == VType.INT && tb == VType.DEC -> dec(round7(a.v / 3600.0) / b.v)
+                ta == VType.DEC && tb == VType.INT -> dec(a.v / round7(b.v / 3600.0))
+                ta == VType.INT && tb == VType.INT -> dec(round7(a.v / 3600.0) / round7(b.v / 3600.0))
                 else -> null
             }
         }
@@ -707,11 +784,35 @@ class CalcEngine(
         val sign = if (entryNegative) "-" else ""
         timeEntry?.let { return sign + it.text() }
         dateEntry?.let { return it.text() }
-        return sign + entry.toString()
+        val digits = entry.toString()
+        // Integers are shown with a trailing decimal point while they are keyed in.
+        if ('.' !in digits) return "$sign$digits."
+        // A leading zero before the point is not shown ("0.06" reads ".06").
+        return sign + digits.trimStart('0')
     }
 
     companion object {
         const val MAX_DIGITS = 7
+
+        /**
+         * Interval (seconds) to decimal hours the way the original does it: seconds to minutes, minutes to hours,
+         * each step kept to 7 significant digits (matches the manual's examples and the microcode).
+         */
+        fun hours7(seconds: Double): Double {
+            if (seconds == 0.0) return 0.0
+            val neg = seconds < 0
+            val t = abs(seconds)
+            val h = floor(t / 3600.0)
+            val m = floor((t - h * 3600.0) / 60.0)
+            val s = t - h * 3600.0 - m * 60.0
+            val minutes = m + round7(s / 60.0)
+            val r = round7(h + round7(minutes / 60.0))
+            return if (neg) -r else r
+        }
+
+        /** Rounds to the 7 significant digits the calculator keeps after every operation. */
+        fun round7(v: Double): Double =
+            if (v == 0.0 || !v.isFinite()) v else BigDecimal.valueOf(v).round(MathContext(7, RoundingMode.HALF_UP)).toDouble()
         private const val OVERFLOW_LIMIT = 1e100
         private const val MAX_NUMBER = 9.999e99
         private const val UNDERFLOW_LIMIT = 1e-99
@@ -746,13 +847,16 @@ fun formatTimeOfDay(seconds: Double, fmt: DisplayFormat, armed: Boolean = false)
     return "%s:%02d %02d%s".format(hh, s / 60 % 60, s % 60, last)
 }
 
-/** Date as M-DD-YY (first field's leading zero blanked); a trailing '.' marks the 21st century. */
+/** Date as M-DD-YY, D-MM-YY or YY-MM-DD (leading zero of the first field blanked, except for the year); a trailing '.' marks the 21st century. */
 fun formatDate(day: Double, fmt: DisplayFormat): String {
     val d = dateOfDay(day.toLong())
-    val first = if (fmt.dayFirst) d.dayOfMonth else d.monthValue
-    val second = if (fmt.dayFirst) d.monthValue else d.dayOfMonth
     val century = if (d.year >= 2000) "." else " "
-    return "%2d-%02d-%02d%s".format(first, second, d.year % 100, century)
+    val yy = d.year % 100
+    return when (fmt.dateOrder) {
+        DateOrder.MDY -> "%2d-%02d-%02d%s".format(d.monthValue, d.dayOfMonth, yy, century)
+        DateOrder.DMY -> "%2d-%02d-%02d%s".format(d.dayOfMonth, d.monthValue, yy, century)
+        DateOrder.YMD -> "%02d-%02d-%02d%s".format(yy, d.monthValue, d.dayOfMonth, century)
+    }
 }
 
 /**
@@ -769,9 +873,13 @@ fun formatInterval(seconds: Double): String {
     val body = when {
         h == 0L -> "%02d:%02d.%02d".format(m, s, c)
         h < 100L -> "%02d:%02d:%02d".format(h, m, s)
-        else -> "%d:%02d".format(h, m)
+        else -> {
+            val minutes = (hund + 2000) / 6000 // HHHHH:MM: the original rounds up from 40 seconds
+            "%d:%02d".format(minutes / 60, minutes % 60)
+        }
     }
-    return (if (neg && hund != 0L) "-" else "") + body
+    // The sign sits in the leftmost cell, so a negative interval of 100 hours or more is padded after it.
+    return if (neg && hund != 0L) "-" + body.padStart(8) else body
 }
 
 /**
@@ -788,8 +896,8 @@ fun formatNumber(v: Double): String {
     val sign = if (neg) "-" else ""
     if (a >= 1e7 || a < 1e-4) return sign + scientific(a)
 
-    val intDigits = if (a >= 1.0) BigDecimal(a).setScale(0, RoundingMode.DOWN).toPlainString().length else 0
-    val rounded = BigDecimal(a).setScale(MAX_DISPLAY_DIGITS - intDigits, RoundingMode.HALF_UP)
+    val intDigits = if (a >= 1.0) BigDecimal.valueOf(a).setScale(0, RoundingMode.DOWN).toPlainString().length else 0
+    val rounded = BigDecimal.valueOf(a).setScale(MAX_DISPLAY_DIGITS - intDigits, RoundingMode.HALF_UP)
     if (rounded >= BigDecimal("1E7")) return sign + scientific(a)
 
     var s = rounded.toPlainString()
@@ -801,7 +909,7 @@ fun formatNumber(v: Double): String {
 private const val MAX_DISPLAY_DIGITS = 7
 
 private fun scientific(a: Double): String {
-    val bd = BigDecimal(a).round(MathContext(4, RoundingMode.HALF_UP))
+    val bd = BigDecimal.valueOf(a).round(MathContext(4, RoundingMode.HALF_UP))
     val exp = bd.precision() - bd.scale() - 1
     val digits = bd.unscaledValue().toString().trimEnd('0').ifEmpty { "0" }
     val mantissa = digits.substring(0, 1) + "." + digits.substring(1)

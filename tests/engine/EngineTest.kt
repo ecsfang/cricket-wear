@@ -22,9 +22,9 @@ fun <T> run(f: () -> T): T = f()
 fun main() {
     // basic arithmetic (manual p.42)
     check("12+3=", "15."); check("12-3=", "9."); check("12*3=", "36."); check("12/3=", "4.")
-    check("14884", "14884")
+    check("14884", "14884.") // the original shows a trailing point while keying integers
     check("148.84", "148.84")
-    check("5^-", "-5")
+    check("5^-", "-5.")
     // automatic doubling / squaring / power
     check("24.17+=", "48.34"); check("13^-+=", "-26.")
     check("27.63*=", "763.4169")
@@ -41,7 +41,8 @@ fun main() {
     // percent (manual p.50)
     check("675*14%=", "94.5"); check("114^-*30%=", "-34.2")
     check("8550+5%", "427.5"); check("8550+5%=", "8977.5")
-    check("64/340%", "18.82353")
+    check("64/340%", "3.4") // after % the original shows the percentage as a fraction; "=" completes it
+    check("64/340%=", "18.82353")
     // display formatting (manual p.54)
     check("21.3157832", "21.31578")
     check(".05*==", ".000125"); check(".05*===", "6.25 -06")
@@ -49,9 +50,9 @@ fun main() {
     check("1/3=", ".3333333")
     check("0.1+0.2=", ".3")
     // clearing
-    check("5+3C", "5."); check("5+3CC", "0."); check("5+C", "0."); check("123C", "0."); check("123CC", "0.")
+    check("5+3C", "0."); check("5+3CC", "0."); check("5+C", "0."); check("123C", "0."); check("123CC", "0.")
     // overflow / error
-    check("5/0=", "9.999 99")
+    check("5/0=", "0.") // original: division by zero shows 0, flashing
     check("9999999*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=*9999999=", "9.999 99")
     // display cells: every string the engine can produce must fit the 8 cells without cutting characters
     for (t in listOf("6.25 -06", "-6.253-12", "1.    08", "-1.    08", "-148.84", "-.000125", "9.999 99", "1234567.", "-1234567.")) {
@@ -62,14 +63,19 @@ fun main() {
         println((if (ok) "ok   " else "FAIL ") + "cells('$t') uses $n of 9")
     }
     // ---- step 2: typed values (patent examples) ----
-    check("12:", "12:00:00"); check("12:34:55", "12:34:55"); check("12345:12", "12345:12")
+    check("12:", "12:00"); check("12:34:55", "12:34:55"); check("12345:12", "12345:12")
     check(":23:45+", "23:45.00"); check("::10+", "00:10.00"); check(":5.6+", "00:05.60"); check("12:34+", "12:34:00")
     check("23:45.+", "23:45.00"); check("100:+", "100:00")
-    check("52:63942", "52:42:00")  // digits after a colon: only the last two count
+    check("52:63942", "52:42")  // digits after a colon: only the last two count
     check("1s1s76+", " 1-01-76 "); check("11s23s81+", "11-23-81 "); check("2s29s77+", " 3-01-77 ")
     check("12s26s76^+", "12-26-76."); check("13s5s76+", "0.")  // month 13 is rejected, X stays 0
     check("T", " 3:00 25 "); check("T^.", "03:00 25 "); check("T^.^.", " 3:00 25 ")
-    check("D", "12-01-26."); check("D^.", " 1-12-26.")
+    check("D", "12-01-26."); check("D^.", " 1-12-26."); check("D^.^.", "26-12-01."); check("D^.^.^.", "12-01-26.")
+    // Y-M-D (an addition, not in the original): display, entry and arithmetic
+    check("D^.^.+30=", "26-12-31."); check("D^.^.+31=", "27-01-01.")
+    check("D^.^.76s12s26^D", "76-12-26 "); check("D^.^.76s12s26+", "76-12-26 ")
+    check("D^.^.76s12s26+1=", "76-12-27 "); check("D^.^.76s13s26+", "26-12-01.")  // month 13 is rejected, X keeps the date
+    check("D^.^.76s12s26^D^.", "12-26-76 ")
     check("T+:10=", " 3:10 25 "); check("T+3=", " 6:00 25 "); check("T-:10=", " 2:50 25 ")
     check("10:30:15^T", "10:30 15 "); check("3:15p^T", " 3:15 25.".replace("25.", "00."))
     check("12:00:00^p^T", "12:00 00 "); check("3:15^p^T", " 3:15 00 ")
@@ -77,7 +83,7 @@ fun main() {
     check("7:30^A", " 7:30 00-"); check("7:30^A^A", " 7:30 00 "); check("7:30p^A", " 7:30 00-")
     check("T^/", "3.006944"); check("3.5^=", "03:30:00"); check("3:30^/", "3.5")
     check("12s26s76^:", "7."); check("7s27s77^s", "208."); check("12s26s76-1s1s76=", "360.")
-    check("1:30+:45=", "02:15:00"); check("1:30*2=", "03:00:00"); check("1:30/:30=", "3.")
+    check("1:30+:45=", "02:15:00"); check("1:30*2=", "3.")  /* interval x number = decimal hours (handbook p.98) */; check("1:30/:30=", "3.")
     check("1:30-:45=", "45:00.00"); check("T-T=", "00:00.00")
     check("D+30=", "12-31-26."); check("D+31=", " 1-01-27.")
     check("1:30^-+:10=", "-01:20:00")
@@ -107,6 +113,9 @@ fun main() {
         k("S"); eq("split released", d(), "00:09.63")
         k("S"); k("R"); eq("reset", d(), "00:00.00")
         // timer
+        k(":2^S"); eq("timer loaded (manual p.25)", d(), "02:00.00")
+        k("S"); ms += 4; eq("timer started (manual p.25)", d(), "01:59.99")
+        k("S"); k("R"); eq("timer reset", d(), "00:00.00")
         k(":2:00^S"); eq("timer loaded", d(), "02:00.00")
         k("S"); ms += 4; eq("timer started", d(), "01:59.99")
         adv(119.0); eq("timer almost out", d(), "00:00.99")
@@ -119,8 +128,8 @@ fun main() {
         fun adv(sec: Double) { ms += (sec * 1000).toLong(); st.tick() }
         fun d() = st.displayText(FIXED)
         fun eq(label: String, got: String, want: String) { val ok = got == want; if (!ok) failures++; println((if (ok) "ok   " else "FAIL ") + "$label -> '$got'" + (if (ok) "" else " expected '$want'")) }
-        k("SS"); adv(10.0); k("*3="); eq("S*3= now", d(), "00:30.00")
-        adv(2.0); eq("dynamic after 2 s", d(), "00:36.00")
+        k("SS"); adv(10.0); k("*3="); eq("S*3= now (decimal hours)", d(), ".0083333")
+        adv(2.0); eq("dynamic after 2 s", d(), ".01")
         k("C")
         adv(5.0); eq("dynamic ended by key", d(), "0.")
         k("S"); k("^/"); eq("S to decimal hours", d(), ".0047222")
@@ -131,6 +140,7 @@ fun main() {
     run { val set = PersistedSettings(); val st = Hp01State({ FIXED }, set, {}, { 1L }); "3+4^M".forEach { st.press(keyOf(it)) }
         println("memory saved: ${set.memV}"); if (set.memV != 7.0) failures++ }
     val st = run("5/0="); println("flashing after 5/0=: ${st.flashing}")
+    runManual(); failures += mFail
     println(if (failures == 0) "ALL PASSED" else "$failures FAILED")
     if (failures != 0) kotlin.system.exitProcess(1)
 }

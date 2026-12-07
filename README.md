@@ -5,7 +5,7 @@ It reproduces the face (LED display and 28 keys) as closely as possible and impl
 and the watch functions (time, date, alarm, stopwatch, timer) as described in the HP-01 owner's
 handbook and in US patent 4,158,285.
 
-Current version: **0.8** (package `com.example.hp01`).
+Current version: **0.9** (package `com.example.hp01`).
 
 > Not affiliated with or endorsed by Hewlett-Packard. HP-01 is a trademark of its owner.
 
@@ -107,7 +107,7 @@ Keys:
   armed when stored). Triangle + `A` while the alarm is displayed toggles armed (dash in the last cell).
 - `T + :10` then triangle + `A`: timer ten minutes ahead. `T + 3` then triangle + `T`: time zone change.
 - `p` = PM, triangle + `p` = AM (12 h mode; a trailing dot means PM). Triangle + `.`: 12/24 h (time shown)
-  or M-D-Y / D-M-Y (date shown).
+  or the date order M-D-Y, D-M-Y and Y-M-D (date shown; Y-M-D is an addition, the original has only the first two).
 - Triangle + `:` day of week, `/` day of year, `+` 21st century (after a date entry), `/` (divide)
   hours:minutes:seconds to decimal hours, `=` decimal hours to hours:minutes:seconds.
 - `S` shows the stopwatch (display stays on); `S` again starts / stops it. `R` takes a split while it runs
@@ -116,11 +116,12 @@ Keys:
   zero and then counts up. Zero (`0`, triangle + `S`) clears it. Triangle + `M` stores a split in memory.
 - Dynamic calculations: with the stopwatch running, `S x 3 =` or `S + 3 =` (and triangle + divide, then
   `x rate =`) are recalculated once per second until a key is pressed.
-- Overflow shows a flashing `9.999 99`; the keyboard stays active.
+- Overflow shows a flashing `9.999 99`; division by zero shows a flashing `0.`. The keyboard stays active.
+- Results are kept to 7 digits after every operation, as in the original (`1 / 3 x 3 =` gives `.9999999`).
 - Alarm and timer are scheduled with the system alarm manager, so they ring (beep + vibration, about 8 s)
   even when the app is closed, and are rescheduled after a reboot. With the app open it rings until a key
   is pressed.
-- Time offset, date, 12/24 h, D-M-Y mode, alarm, stopwatch and memory are saved between runs.
+- Time offset, date, 12/24 h, date order, alarm, stopwatch and memory are saved between runs.
 
 The display has 9 cells (sign cell, 7 digits, dot); "." and ":" take a cell of their own, as on the original.
 
@@ -173,13 +174,16 @@ All coordinates in `Hp01Face.kt` are photo pixels, so the drawing can be compare
 
 ## Tests
 
-The engine and key handling are plain Kotlin and are tested without Android (about 100 checks, including the
+The engine and key handling are plain Kotlin and are tested without Android (about 300 checks, including all
 examples from the handbook and the patent). This needs the Kotlin command-line compiler (`kotlinc`, for
 example via `sdk install kotlin` with SDKMAN) and a JDK:
 
 ```bash
 tests/engine/run.sh        # prints ALL PASSED on success
 ```
+
+The engine was also compared with the original HP-01 firmware (key sequences run on the real microcode,
+displays diffed). That needs the HP ROM, which is not part of this repository.
 
 ## Known limitations
 

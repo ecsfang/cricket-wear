@@ -50,7 +50,12 @@ object AlarmScheduler {
             return
         }
         val show = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), flags)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+        } catch (e: SecurityException) {
+            // Exact alarms are not permitted: fall back to an inexact alarm instead of crashing the app.
+            am.set(AlarmManager.RTC_WAKEUP, at, pi)
+        }
     }
 }
 

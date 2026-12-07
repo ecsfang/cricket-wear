@@ -6,5 +6,5 @@ cd "$(dirname "$0")"
 SRC=../../app/src/main/java/com/example/hp01
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
-kotlinc -d "$OUT" "$SRC/Hp01Engine.kt" "$SRC/Hp01Model.kt" stubs.kt EngineTest.kt
+kotlinc -d "$OUT" "$SRC/Hp01Engine.kt" "$SRC/Hp01Model.kt" stubs.kt EngineTest.kt ManualTest.kt
 kotlin -cp "$OUT" EngineTestKt

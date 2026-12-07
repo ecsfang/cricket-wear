@@ -12,3 +12,5 @@ captures/
 .vscode/
 # OS
 .DS_Store
+# ROM's
+tests/roms

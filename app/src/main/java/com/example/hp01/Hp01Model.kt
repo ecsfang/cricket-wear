@@ -71,7 +71,7 @@ class PersistedSettings(
     /** Watch register = system clock + this offset (this is how the watch is "set"). */
     var offsetMs: Long = 0L,
     var twentyFour: Boolean = false,
-    var dayFirst: Boolean = false,
+    var dateOrder: DateOrder = DateOrder.MDY,
     var alarmSeconds: Int = 0,
     var alarmArmed: Boolean = false,
     /** Stopwatch/timer: value at [swRefMs] (seconds), wall-clock reference, running, counting down. */
@@ -99,7 +99,7 @@ class Hp01State(
     private val onSettingsChanged: (PersistedSettings) -> Unit = {},
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
-    private val fmt = DisplayFormat(settings.twentyFour, settings.dayFirst)
+    private val fmt = DisplayFormat(settings.twentyFour, settings.dateOrder)
 
     private val clock = object : WatchClock {
         override fun timeOfDay() = watchNow().toLocalTime().toNanoOfDay() / 1e9
@@ -311,7 +311,9 @@ class Hp01State(
     private fun readKey() {
         if (mode == Mode.STOPWATCH) {
             if (settings.swRunning) {
-                splitFrozen = swNow()
+                val split = swNow()
+                splitFrozen = split
+                calc.load(Value(VType.INT, split)) // The split is a register recall: usable as an operand.
             } else {
                 settings.swBase = 0.0
                 settings.swDown = false
@@ -392,12 +394,14 @@ class Hp01State(
             "." -> { // Mode toggles only act while the matching data is displayed.
                 when (mode) {
                     Mode.TIME, Mode.ALARM -> fmt.twentyFour = !fmt.twentyFour
-                    Mode.DATE -> fmt.dayFirst = !fmt.dayFirst
+                    Mode.DATE -> fmt.dateOrder = fmt.dateOrder.next()
                     else -> Unit
                 }
                 persist()
             }
-            else -> Unit
+            // Keys without a shifted function act as they do unshifted (the shift key is a plain key).
+            "^" -> Unit
+            else -> pressPlain(id)
         }
     }
 
@@ -475,6 +479,7 @@ class Hp01State(
         splitFrozen = null
         persist()
         mode = Mode.STOPWATCH
+        calc.load(Value(VType.INT, live = true)) // The displayed timer is the X register (dynamic calculations).
     }
 
     private fun storeAlarm() {
@@ -502,7 +507,7 @@ class Hp01State(
 
     private fun persist() {
         settings.twentyFour = fmt.twentyFour
-        settings.dayFirst = fmt.dayFirst
+        settings.dateOrder = fmt.dateOrder
         onSettingsChanged(settings)
     }
 
