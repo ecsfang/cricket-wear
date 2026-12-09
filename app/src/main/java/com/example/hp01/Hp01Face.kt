@@ -25,7 +25,7 @@ object Geo {
     const val BOUNDS_L = 58f
     const val BOUNDS_T = 100f
     const val BOUNDS_R = 478f
-    const val BOUNDS_B = 452f
+    const val BOUNDS_B = 440f
 
     /**
      * Default view. The circle is deliberately smaller than the one that would contain the whole
@@ -34,24 +34,25 @@ object Geo {
      * View centre is the middle of the BOUNDS box.
      */
     const val VIEW_CX = 268f
-    const val VIEW_CY = 276f
+    const val VIEW_CY = 270f
     const val VIEW_RADIUS = 228f
 
     val CASE = Rect(38f, 62f, 497f, 478f)
     val GLASS = Rect(58f, 98f, 478f, 462f)
-    val WINDOW = Rect(64f, 104f, 472f, 198f)
-    const val STRIP_BOTTOM = 228f
-    const val BRAND_CX = 258f
-    const val BRAND_CY = 214f
+    val WINDOW = Rect(64f, 104f, 472f, 180f)
+    const val STRIP_BOTTOM = 212f
+    // The window centre is 268; compose adds the letter spacing after the last letter too, so shift by half of it.
+    const val BRAND_CX = 274f
+    const val BRAND_CY = 196f
 
     // Keys are circles on a 50 px pitch.
     const val COL_X0 = 113f
     const val COL_PITCH = 50f
-    val ROW_Y = floatArrayOf(270f, 318f, 368f, 413f)
-    const val KEY_R = 17f
-    const val LEGEND_Y = 343f
+    val ROW_Y = floatArrayOf(250f, 304f, 359f, 413f)
+    const val KEY_R = 15.5f
+    const val LEGEND_Y = 331.5f
     private const val CELL_HALF_W = 25f
-    private const val CELL_HALF_H = 24f
+    private const val CELL_HALF_H = 27f
 
     // LED digits, measured on a sharper photo: the real segments are very thin lines.
     const val DIG_X0 = 118.7f // centre of the first (sign) cell; 9 cells
@@ -59,7 +60,7 @@ object Geo {
     const val DIG_W = 17f
     const val DIG_H = 25f
     const val DIG_TH = 2.4f
-    const val DIG_TOP = 147.2f
+    const val DIG_TOP = 120.5f
 
     // Colon dots sit slightly right of the cell centre, near the top and bottom of the digit.
     const val COLON_DX = 1.5f
@@ -100,7 +101,7 @@ object Palette {
     val panelTop = Color(0xFF151519)
     val panelBottom = Color(0xFF080809)
     val separator = Color(0xFF5A5A62)
-    val brandText = Color(0xFF96969E)
+    val brandText = Color(0xFFE2E2E6)
 
     val led = Color(0xFFEA2028)
     val ledGlow = Color(0x2AFF2030) // faint halo; a strong one makes thin segments look blurry

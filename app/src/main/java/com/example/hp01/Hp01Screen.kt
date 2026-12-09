@@ -130,16 +130,16 @@ fun Hp01Screen(resumeCount: Int = 0) {
                 ),
                 legend = TextStyle(
                     color = Palette.legend,
-                    fontSize = 11f.toSp(),
+                    fontSize = 14f.toSp(),
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.SansSerif,
                 ),
                 brand = TextStyle(
                     color = Palette.brandText,
-                    fontSize = 14f.toSp(),
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15f.toSp(),
+                    fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 8f.toSp(),
+                    letterSpacing = 12f.toSp(), // the real watch spaces the brand line widely
                 ),
             )
         }
