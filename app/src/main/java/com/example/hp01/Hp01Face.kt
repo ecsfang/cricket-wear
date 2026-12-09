@@ -42,15 +42,15 @@ object Geo {
     val WINDOW = Rect(64f, 104f, 472f, 180f)
     const val STRIP_BOTTOM = 212f
     // The window centre is 268; compose adds the letter spacing after the last letter too, so shift by half of it.
-    const val BRAND_CX = 274f
+    const val BRAND_CX = 269f
     const val BRAND_CY = 196f
 
     // Keys are circles on a 50 px pitch.
-    const val COL_X0 = 113f
+    const val COL_X0 = 114f
     const val COL_PITCH = 50f
-    val ROW_Y = floatArrayOf(250f, 304f, 359f, 413f)
+    val ROW_Y = floatArrayOf(249f, 303f, 358f, 412f)
     const val KEY_R = 15.5f
-    const val LEGEND_Y = 331.5f
+    const val LEGEND_Y = 330.5f
     private const val CELL_HALF_W = 25f
     private const val CELL_HALF_H = 27f
 

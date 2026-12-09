@@ -139,7 +139,7 @@ fun Hp01Screen(resumeCount: Int = 0) {
                     fontSize = 15f.toSp(),
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.SansSerif,
-                    letterSpacing = 12f.toSp(), // the real watch spaces the brand line widely
+                    letterSpacing = 9.5f.toSp(), // the real watch spaces the brand line widely
                 ),
             )
         }
